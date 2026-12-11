@@ -69,10 +69,12 @@
               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
           </div>
           <div>
-            <label for="loginClassInput" class="block text-xs font-semibold text-slate-200 mb-1">Lớp (không bắt buộc)</label>
-            <input id="loginClassInput" type="text" maxlength="15" placeholder="Ví dụ: 12A1"
+            <label for="loginClassInput" class="block text-xs font-semibold text-slate-200 mb-1">Lớp học <span class="text-rose-400">*</span></label>
+            <input id="loginClassInput" type="text" required maxlength="15" placeholder="Ví dụ: 10A1, 11B2, 12A1"
               class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
+            <p class="text-[11px] text-amber-300/90 mt-1">💡 Bắt buộc nhập lớp (10, 11 hoặc 12) để hệ thống hiển thị đúng bộ câu hỏi phù hợp.</p>
           </div>
+          <div id="loginErrorMsg" class="hidden px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs text-rose-200 font-medium"></div>
         </div>
 
         <div id="recentStudentsWrap" class="hidden flex flex-col gap-1.5">
@@ -1488,6 +1490,32 @@
       setTimeout(() => document.getElementById('loginNameInput').focus(), 60);
     }
 
+    function detectGradeFromClass(cls) {
+      const s = String(cls || '').trim();
+      const m = s.match(/(?:^|\D)(10|11|12)(?:\D|$)/);
+      return m ? m[1] : null;
+    }
+
+    function applyGradeLockByClass() {
+      const lockedGrade = detectGradeFromClass(playerClass);
+      const targetGrade = lockedGrade || selectedGrade || '10';
+      document.querySelectorAll('.grade-btn').forEach(btn => {
+        const g = btn.dataset.grade;
+        if (lockedGrade && g !== lockedGrade) {
+          btn.classList.add('hidden');
+        } else {
+          btn.classList.remove('hidden');
+        }
+        const isActive = g === targetGrade;
+        btn.className = (lockedGrade && g !== lockedGrade ? 'hidden ' : '') + (isActive
+          ? 'grade-btn px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer'
+          : 'grade-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 cursor-pointer');
+      });
+      if (lockedGrade && selectedGrade !== lockedGrade) {
+        loadGrade(lockedGrade, false);
+      }
+    }
+
     function applyLoggedAccount(name, cls = '', fromParentApp = false) {
       if (!name || !String(name).trim()) return false;
       playerName = String(name).trim();
@@ -1498,6 +1526,7 @@
       document.getElementById('honorWinnerLabel').textContent = fullLabel;
       document.getElementById('loginModal').classList.add('hidden');
       if (!fromParentApp) saveRecentStudent(playerName, playerClass);
+      applyGradeLockByClass();
       refreshPlayerSnow();
       return true;
     }
@@ -1506,12 +1535,25 @@
       e.preventDefault();
       const nameVal = document.getElementById('loginNameInput').value.trim();
       const clsVal = document.getElementById('loginClassInput').value.trim();
+      const errEl = document.getElementById('loginErrorMsg');
+      errEl.classList.add('hidden');
+
       if (!nameVal) {
+        errEl.textContent = '⚠️ Vui lòng nhập họ và tên học sinh!';
+        errEl.classList.remove('hidden');
+        document.getElementById('loginNameInput').focus();
         showToast('Vui lòng nhập họ và tên học sinh!', 'rose');
         return;
       }
+      if (!clsVal || !detectGradeFromClass(clsVal)) {
+        errEl.textContent = '⚠️ Vui lòng nhập đúng lớp (ví dụ: 10A1, 11B2, 12A1) để hiển thị câu hỏi phù hợp!';
+        errEl.classList.remove('hidden');
+        document.getElementById('loginClassInput').focus();
+        showToast('Vui lòng nhập lớp (10, 11 hoặc 12) trước khi vào!', 'rose');
+        return;
+      }
       applyLoggedAccount(nameVal, clsVal, false);
-      showToast(`🎄 Xin chào ${nameVal}! Cùng xếp cây thông nhé!`);
+      showToast(`🎄 Xin chào ${nameVal} (${clsVal})! Đã chọn bộ câu hỏi Lớp ${detectGradeFromClass(clsVal)}.`);
     });
 
     document.getElementById('switchPlayerBtn').addEventListener('click', () => {
