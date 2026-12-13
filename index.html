@@ -75,6 +75,10 @@
             <p class="text-[11px] text-amber-300/90 mt-1">💡 Bắt buộc nhập lớp (10, 11 hoặc 12) để hệ thống hiển thị đúng bộ câu hỏi phù hợp.</p>
           </div>
           <div id="loginErrorMsg" class="hidden px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-400/40 text-xs text-rose-200 font-medium"></div>
+          <div id="loginSuggestWrap" style="display:none" class="flex-col gap-1.5 px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-400/35">
+            <span class="text-[11px] font-semibold text-amber-300">💡 Tìm thấy bài làm trước đó (bấm để tiếp tục, không cần làm lại từ đầu):</span>
+            <div id="loginSuggestList" class="flex flex-wrap gap-1.5"></div>
+          </div>
         </div>
 
         <div id="recentStudentsWrap" class="hidden flex flex-col gap-1.5">
@@ -1656,10 +1660,144 @@
       }
     }
 
+    let cloudTienDoList = [];
+    let cloudTienDoMap = {};
+
+    function normText(s) {
+      return String(s || '').trim().toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd').replace(/\s+/g, ' ');
+    }
+
+    async function loadCloudTienDoCache() {
+      try {
+        const tbl = await fetchSheetGvizJsonp('TienDoCayThong');
+        const rows = tbl.rows || [];
+        const list = [];
+        const map = {};
+        for (const r of rows) {
+          const c = r.c || [];
+          const v = (i) => (c[i] && c[i].v !== null && c[i].v !== undefined) ? c[i].v : '';
+          const uname = String(v(0)).trim();
+          const hoTen = String(v(1)).trim();
+          const lop = String(v(2)).trim();
+          const khoi = String(parseInt(v(3), 10) || detectGradeFromClass(lop) || '');
+          const soCauDung = Number(v(5)) || 0;
+          const jsonStr = String(v(7)).trim();
+          if (!hoTen) continue;
+          let parsed = null;
+          try { if (jsonStr.startsWith('{')) parsed = JSON.parse(jsonStr); } catch (e) {}
+          const rec = { uname: uname || toUsernameSlug(hoTen, lop), hoTen, lop, khoi, soCauDung, parsed };
+          list.push(rec);
+          if (khoi) map[`${rec.uname}_${khoi}`] = rec;
+        }
+        cloudTienDoList = list;
+        cloudTienDoMap = map;
+        renderLoginSuggestions();
+      } catch (e) {}
+    }
+
+    function renderLoginSuggestions() {
+      const wrap = document.getElementById('loginSuggestWrap');
+      const listEl = document.getElementById('loginSuggestList');
+      if (!wrap || !listEl) return;
+      const qName = normText(document.getElementById('loginNameInput').value);
+      const qCls = normText(document.getElementById('loginClassInput').value);
+      if (qName.length < 2) { wrap.style.display = 'none'; return; }
+
+      const combined = new Map();
+      // Local recent students
+      try {
+        const recents = JSON.parse(localStorage.getItem('xmas_3d_recent_students') || '[]');
+        for (const s of recents) {
+          const u = toUsernameSlug(s.name, s.cls);
+          const g = detectGradeFromClass(s.cls) || '10';
+          let localCnt = 0;
+          try {
+            const p = JSON.parse(localStorage.getItem(`xmas_3d_prog_${u}_${g}`) || 'null');
+            if (p && Array.isArray(p.answeredIndices)) localCnt = p.answeredIndices.length;
+          } catch (e) {}
+          combined.set(`${u}_${g}`, { uname: u, hoTen: s.name, lop: s.cls, khoi: g, count: localCnt });
+        }
+      } catch (e) {}
+      // Cloud TienDoCayThong records
+      for (const rec of cloudTienDoList) {
+        const key = `${rec.uname}_${rec.khoi}`;
+        const cloudCnt = (rec.parsed && Array.isArray(rec.parsed.answeredIndices)) ? rec.parsed.answeredIndices.length : rec.soCauDung;
+        const prev = combined.get(key);
+        if (!prev || cloudCnt > prev.count) {
+          combined.set(key, { uname: rec.uname, hoTen: rec.hoTen, lop: rec.lop, khoi: rec.khoi, count: cloudCnt });
+        }
+      }
+
+      const matches = Array.from(combined.values()).filter(it => {
+        const nName = normText(it.hoTen);
+        const nCls = normText(it.lop);
+        const nameHit = nName.includes(qName) || qName.includes(nName);
+        const clsHit = !qCls || nCls.includes(qCls);
+        return nameHit && clsHit;
+      }).slice(0, 4);
+
+      if (!matches.length) { wrap.style.display = 'none'; return; }
+      wrap.style.display = 'flex';
+      listEl.innerHTML = matches.map((m, idx) => `
+        <button type="button" data-sidx="${idx}"
+          class="suggest-acc-btn px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 border border-amber-400/50 text-[11px] font-bold text-amber-100 cursor-pointer">
+          ${m.hoTen} (${m.lop || 'Lớp ' + m.khoi})${m.count > 0 ? ` • ${m.count} câu` : ''}
+        </button>
+      `).join('');
+      listEl.querySelectorAll('.suggest-acc-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const m = matches[Number(btn.dataset.sidx)];
+          if (!m) return;
+          document.getElementById('loginNameInput').value = m.hoTen;
+          document.getElementById('loginClassInput').value = m.lop || (m.khoi ? m.khoi + 'A1' : '');
+          playerUsername = m.uname;
+          wrap.style.display = 'none';
+        });
+      });
+    }
+
+    function restoreSavedProgressForPlayer() {
+      const uname = playerUsername || toUsernameSlug(playerName, playerClass);
+      const key = `${uname}_${selectedGrade}`;
+      let bestData = null;
+
+      try {
+        const localRaw = localStorage.getItem(`xmas_3d_prog_${key}`);
+        if (localRaw) bestData = JSON.parse(localRaw);
+      } catch (e) {}
+
+      const cloudRec = cloudTienDoMap[key];
+      if (cloudRec && cloudRec.parsed && Array.isArray(cloudRec.parsed.answeredIndices)) {
+        const cloudLen = cloudRec.parsed.answeredIndices.length;
+        const localLen = (bestData && Array.isArray(bestData.answeredIndices)) ? bestData.answeredIndices.length : 0;
+        if (cloudLen > localLen) bestData = cloudRec.parsed;
+      }
+
+      if (!bestData || !Array.isArray(bestData.answeredIndices) || !bestData.answeredIndices.length) return 0;
+
+      answeredCorrect.clear();
+      Object.keys(userSelections).forEach(k => delete userSelections[k]);
+      for (const idx of bestData.answeredIndices) {
+        if (idx >= 0 && idx < quizList.length) {
+          answeredCorrect.add(idx);
+          userSelections[idx] = quizList[idx].answer;
+        }
+      }
+      if (bestData.treeStyle && bestData.treeStyle !== treeStyle) {
+        setTreeStyle(bestData.treeStyle);
+      }
+      updateTreeStack(answeredCorrect.size);
+      renderQuiz();
+      return answeredCorrect.size;
+    }
+
     function applyLoggedAccount(name, cls = '', fromParentApp = false) {
       if (!name || !String(name).trim()) return false;
       playerName = String(name).trim();
       playerClass = String(cls || '').trim();
+      if (!playerUsername) playerUsername = toUsernameSlug(playerName, playerClass);
       const fullLabel = playerClass ? `${playerName} (${playerClass})` : playerName;
       document.getElementById('lockedPlayerDisplay').textContent = fullLabel;
       document.getElementById('playerInfoBar').classList.remove('hidden');
@@ -1667,9 +1805,19 @@
       document.getElementById('loginModal').classList.add('hidden');
       if (!fromParentApp) saveRecentStudent(playerName, playerClass);
       applyGradeLockByClass();
+      window.__lastRestoredCount = restoreSavedProgressForPlayer();
       refreshPlayerSnow();
       return true;
     }
+
+    document.getElementById('loginNameInput').addEventListener('input', () => {
+      playerUsername = '';
+      renderLoginSuggestions();
+    });
+    document.getElementById('loginClassInput').addEventListener('input', () => {
+      playerUsername = '';
+      renderLoginSuggestions();
+    });
 
     document.getElementById('loginForm').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -1692,10 +1840,15 @@
         showToast('Vui lòng nhập lớp (10, 11 hoặc 12) trước khi vào!', 'rose');
         return;
       }
-      playerUsername = toUsernameSlug(nameVal, clsVal);
+      if (!playerUsername) playerUsername = toUsernameSlug(nameVal, clsVal);
       applyLoggedAccount(nameVal, clsVal, false);
-      saveProgressToTienDoCayThong('register');
-      showToast(`🎄 Xin chào ${nameVal} (${clsVal})! Đã ghi nhận vào Tiến Độ Cây Thông.`);
+      const restored = window.__lastRestoredCount || 0;
+      if (restored > 0) {
+        showToast(`🔄 Chào mừng ${nameVal} quay lại! Đã khôi phục ${restored}/${quizList.length} đáp án cũ.`);
+      } else {
+        saveProgressToTienDoCayThong('register');
+        showToast(`🎄 Xin chào ${nameVal} (${clsVal})! Đã ghi nhận vào Tiến Độ Cây Thông.`);
+      }
     });
 
     document.getElementById('switchPlayerBtn').addEventListener('click', () => {
@@ -1974,6 +2127,7 @@
       initThreeScene();
       renderHonorRoll();
       loadGrade('10', false);
+      loadCloudTienDoCache();
       if (!autoDetectAccount()) {
         openLoginModal();
       }
