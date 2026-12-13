@@ -85,7 +85,70 @@
         <button type="submit" class="w-full py-3 rounded-xl text-sm font-extrabold bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 shadow-lg cursor-pointer transition">
           🚀 Bắt đầu xếp cây thông
         </button>
+        <div class="text-center">
+          <button type="button" class="open-admin-btn text-[11px] text-slate-400 hover:text-amber-300 underline cursor-pointer">
+            🔐 Giáo viên / Admin (cấu hình link Sheet)
+          </button>
+        </div>
       </form>
+    </div>
+
+    <!-- Admin Modal (Password: caythong) -->
+    <div id="adminModal" style="display:none" class="fixed inset-0 z-[60] items-center justify-center bg-slate-950/90 backdrop-blur-md p-4">
+      <div class="glass-card w-full max-w-lg rounded-3xl p-6 flex flex-col gap-4 shadow-2xl border border-amber-400/40">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <span class="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-400/40 flex items-center justify-center text-lg">🔐</span>
+            <div>
+              <h2 class="text-base font-extrabold text-white">Chế Độ Quản Trị (Admin)</h2>
+              <p class="text-[11px] text-slate-400">Cấu hình link Google Sheet câu hỏi &amp; lưu tiến độ</p>
+            </div>
+          </div>
+          <button id="closeAdminModalBtn" type="button" class="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold cursor-pointer">✕</button>
+        </div>
+
+        <!-- Step 1: Password Gate -->
+        <div id="adminAuthForm" class="flex flex-col gap-3">
+          <div>
+            <label for="adminPassInput" class="block text-xs font-semibold text-slate-200 mb-1">Mật khẩu Admin</label>
+            <div class="relative">
+              <input id="adminPassInput" type="password" autocomplete="off" placeholder="Nhập mật khẩu (caythong)..."
+                class="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-slate-900/90 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400" />
+              <button id="toggleAdminPassBtn" type="button" title="Hiện/ẩn mật khẩu"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-sm text-slate-400 hover:text-white cursor-pointer">👁️</button>
+            </div>
+          </div>
+          <div id="adminAuthErr" style="display:none" class="text-xs text-rose-300 font-medium"></div>
+          <button id="adminUnlockBtn" type="button" class="w-full py-2.5 rounded-xl text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer transition">
+            🔓 Mở khóa chế độ Admin
+          </button>
+        </div>
+
+        <!-- Step 2: Admin Settings -->
+        <div id="adminConfigPanel" style="display:none" class="flex-col gap-3.5">
+          <div>
+            <label for="adminSheetInput" class="block text-xs font-semibold text-slate-200 mb-1">Link Google Sheet (hoặc ID Sheet)</label>
+            <input id="adminSheetInput" type="text" placeholder="https://docs.google.com/spreadsheets/d/..."
+              class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400" />
+            <p class="text-[11px] text-slate-400 mt-1">Hệ thống sẽ tự tách ID Sheet để tải câu hỏi từ 3 tab <b>Lop10, Lop11, Lop12</b>.</p>
+          </div>
+
+          <div>
+            <label for="adminApiInput" class="block text-xs font-semibold text-slate-200 mb-1">Link Apps Script lưu TienDoCayThong (/exec) <span class="text-slate-400 font-normal">(nếu có)</span></label>
+            <input id="adminApiInput" type="text" placeholder="https://script.google.com/macros/s/.../exec"
+              class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-400" />
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button id="saveAdminConfigBtn" type="button" class="flex-1 py-2.5 px-3 rounded-xl text-xs font-extrabold bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer transition">
+              💾 Lưu link &amp; Tải lại câu hỏi
+            </button>
+            <button id="copyAppsScriptBtn" type="button" class="py-2.5 px-3 rounded-xl text-xs font-bold bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 cursor-pointer transition">
+              📋 Copy Code.gs
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
 
   <div id="appContainer" class="relative z-10 w-full max-w-6xl mx-auto px-4 pt-4 flex flex-col gap-4 transition-all duration-300">
@@ -119,6 +182,10 @@
         <button id="resetAllBtn" type="button"
           class="px-2.5 h-9 rounded-xl bg-rose-500/15 border border-rose-400/30 text-rose-200 text-xs font-bold cursor-pointer">
           ↺ 0%
+        </button>
+        <button type="button" title="Đăng nhập Admin cấu hình Sheet"
+          class="open-admin-btn px-2.5 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600/70 text-amber-300 text-xs font-bold cursor-pointer">
+          🔐 Admin
         </button>
       </div>
     </header>
@@ -378,6 +445,9 @@
     let playerSnowSprites = [];
     let playerName = "";
     let playerClass = "";
+    let playerUsername = "";
+    // Dán URL Web App Google Apps Script (/exec) của sheet TienDoCayThong vào đây nếu chạy độc lập:
+    const TIENDO_API_URL = "";
     let autoRotate = true;
     let isDragging = false, prevX = 0, prevY = 0;
     let rotY = 0.3, rotX = 0.12, camDist = 8.4;
@@ -1222,6 +1292,7 @@
         isAdminPreview = false;
         answeredCorrect.add(currentQIndex);
         updateTreeStack(answeredCorrect.size);
+        saveProgressToTienDoCayThong('progress');
         showToast(`🎄 Đã xếp đáp án #${answeredCorrect.size} lên cây 3D!`);
       } else {
         showToast('Chưa đúng, thử câu tiếp theo nhé!', 'rose');
@@ -1242,6 +1313,7 @@
         isAdminPreview = false;
         answeredCorrect.add(currentQIndex);
         updateTreeStack(answeredCorrect.size);
+        saveProgressToTienDoCayThong('progress');
         showToast(`🎄 Chính xác cả 4 ý! Đã xếp #${answeredCorrect.size} lên cây 3D!`);
       } else {
         showToast('Chưa đúng cả 4 ý, xem đáp án và thử câu tiếp theo nhé!', 'rose');
@@ -1496,6 +1568,74 @@
       return m ? m[1] : null;
     }
 
+    function toUsernameSlug(name, cls) {
+      const raw = `${name || ''} ${cls || ''}`.trim().toLowerCase()
+        .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      return raw || 'hoc_sinh';
+    }
+
+    function getTienDoApiUrl() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const qApi = params.get('api') || params.get('tienDoApi');
+        if (qApi) return qApi;
+      } catch (e) {}
+      return window.VLT_TIENDO_API_URL || window.VLT_API_URL || localStorage.getItem('vlt_tiendo_api_url') || TIENDO_API_URL || '';
+    }
+
+    function saveProgressToTienDoCayThong(triggerReason = 'progress') {
+      if (!playerName) return;
+      const total = quizList.length || 1;
+      const correctCount = answeredCorrect.size;
+      const pct = Number(((correctCount / total) * 100).toFixed(1));
+      const uname = playerUsername || toUsernameSlug(playerName, playerClass);
+      const khoi = Number(detectGradeFromClass(playerClass) || selectedGrade || 10);
+
+      const payload = {
+        action: 'saveTienDoCayThong',
+        sheet: 'TienDoCayThong',
+        trigger: triggerReason,
+        tenDangNhap: uname,
+        hoTen: playerName,
+        lop: playerClass,
+        khoi: khoi,
+        tienDo: pct,
+        soCauDung: correctCount,
+        chiTiet: `${correctCount} / ${total} đáp án`,
+        duLieuJson: JSON.stringify({
+          treeStyle,
+          selectedGrade,
+          answeredIndices: Array.from(answeredCorrect),
+          updatedAt: Date.now()
+        }),
+        capNhatLanCuoi: new Date().toISOString()
+      };
+
+      // 1. Lưu localStorage theo tài khoản
+      try {
+        localStorage.setItem(`xmas_3d_prog_${uname}_${selectedGrade}`, payload.duLieuJson);
+      } catch (e) {}
+
+      // 2. Gửi sang trang cha Vui Làm Toán (nếu đang nhúng iframe)
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'SAVE_TIEN_DO_CAY_THONG', payload }, '*');
+        }
+      } catch (e) {}
+
+      // 3. Gửi trực tiếp lên Google Apps Script Web App (nếu đã cấu hình URL /exec)
+      const apiUrl = getTienDoApiUrl();
+      if (apiUrl) {
+        fetch(apiUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        }).catch(() => {});
+      }
+    }
+
     function applyGradeLockByClass() {
       const lockedGrade = detectGradeFromClass(playerClass);
       const targetGrade = lockedGrade || selectedGrade || '10';
@@ -1552,8 +1692,10 @@
         showToast('Vui lòng nhập lớp (10, 11 hoặc 12) trước khi vào!', 'rose');
         return;
       }
+      playerUsername = toUsernameSlug(nameVal, clsVal);
       applyLoggedAccount(nameVal, clsVal, false);
-      showToast(`🎄 Xin chào ${nameVal} (${clsVal})! Đã chọn bộ câu hỏi Lớp ${detectGradeFromClass(clsVal)}.`);
+      saveProgressToTienDoCayThong('register');
+      showToast(`🎄 Xin chào ${nameVal} (${clsVal})! Đã ghi nhận vào Tiến Độ Cây Thông.`);
     });
 
     document.getElementById('switchPlayerBtn').addEventListener('click', () => {
@@ -1608,7 +1750,10 @@
     // ==========================================
     // LIVE SYNC FROM GOOGLE SHEET (Lop10, Lop11, Lop12)
     // ==========================================
-    const SHEET_ID = '1VX-XqTnqbhjIbKnp4kV_O_X6YizyO7vMC9QiIg535S4';
+    const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1VX-XqTnqbhjIbKnp4kV_O_X6YizyO7vMC9QiIg535S4/edit?gid=361793536#gid=361793536';
+    let SHEET_ID = (function() {
+      try { return localStorage.getItem('xmas_3d_sheet_id') || '1VX-XqTnqbhjIbKnp4kV_O_X6YizyO7vMC9QiIg535S4'; } catch (e) { return '1VX-XqTnqbhjIbKnp4kV_O_X6YizyO7vMC9QiIg535S4'; }
+    })();
 
     function cleanSheetStr(s) {
       if (s === null || s === undefined) return '';
@@ -1710,6 +1855,120 @@
     }
 
     document.getElementById('syncSheetBtn').addEventListener('click', syncQuestionsFromSheet);
+
+    // ==========================================
+    // ADMIN MODE (Password: caythong)
+    // ==========================================
+    let isAdminUnlocked = false;
+
+    function extractSheetId(input) {
+      const s = String(input || '').trim();
+      const m = s.match(/\/d\/([a-zA-Z0-9-_]+)/);
+      return m ? m[1] : s;
+    }
+
+    function openAdminModal() {
+      const modal = document.getElementById('adminModal');
+      const authForm = document.getElementById('adminAuthForm');
+      const cfgPanel = document.getElementById('adminConfigPanel');
+      const errEl = document.getElementById('adminAuthErr');
+      errEl.style.display = 'none';
+      if (isAdminUnlocked) {
+        authForm.style.display = 'none';
+        cfgPanel.style.display = 'flex';
+        let savedUrl = DEFAULT_SHEET_URL;
+        let savedApi = '';
+        try {
+          savedUrl = localStorage.getItem('xmas_3d_sheet_url') || DEFAULT_SHEET_URL;
+          savedApi = localStorage.getItem('vlt_tiendo_api_url') || '';
+        } catch (e) {}
+        document.getElementById('adminSheetInput').value = savedUrl;
+        document.getElementById('adminApiInput').value = savedApi;
+      } else {
+        authForm.style.display = 'flex';
+        cfgPanel.style.display = 'none';
+        document.getElementById('adminPassInput').value = '';
+        setTimeout(() => document.getElementById('adminPassInput').focus(), 60);
+      }
+      modal.style.display = 'flex';
+    }
+
+    function tryUnlockAdmin() {
+      const pw = document.getElementById('adminPassInput').value.trim().toLowerCase();
+      const errEl = document.getElementById('adminAuthErr');
+      if (pw === 'caythong') {
+        isAdminUnlocked = true;
+        errEl.style.display = 'none';
+        openAdminModal();
+        showToast('👑 Đã mở khóa chế độ Admin!');
+      } else {
+        errEl.textContent = '❌ Mật khẩu Admin không đúng! (Mật khẩu: caythong)';
+        errEl.style.display = 'block';
+        document.getElementById('adminPassInput').focus();
+      }
+    }
+
+    document.querySelectorAll('.open-admin-btn').forEach(btn => {
+      btn.addEventListener('click', openAdminModal);
+    });
+
+    document.getElementById('closeAdminModalBtn').addEventListener('click', () => {
+      document.getElementById('adminModal').style.display = 'none';
+    });
+
+    document.getElementById('toggleAdminPassBtn').addEventListener('click', () => {
+      const inp = document.getElementById('adminPassInput');
+      inp.type = inp.type === 'password' ? 'text' : 'password';
+    });
+
+    document.getElementById('adminUnlockBtn').addEventListener('click', tryUnlockAdmin);
+    document.getElementById('adminPassInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); tryUnlockAdmin(); }
+    });
+
+    document.getElementById('saveAdminConfigBtn').addEventListener('click', async () => {
+      const sheetVal = document.getElementById('adminSheetInput').value.trim();
+      const apiVal = document.getElementById('adminApiInput').value.trim();
+      const newId = extractSheetId(sheetVal);
+      if (!newId) {
+        showToast('Vui lòng nhập link hoặc ID Google Sheet hợp lệ!', 'rose');
+        return;
+      }
+      SHEET_ID = newId;
+      try {
+        localStorage.setItem('xmas_3d_sheet_id', newId);
+        localStorage.setItem('xmas_3d_sheet_url', sheetVal);
+        if (apiVal) localStorage.setItem('vlt_tiendo_api_url', apiVal);
+        else localStorage.removeItem('vlt_tiendo_api_url');
+      } catch (e) {}
+      document.getElementById('adminModal').style.display = 'none';
+      showToast('💾 Đã lưu cấu hình Sheet! Đang tải lại câu hỏi...');
+      await syncQuestionsFromSheet();
+    });
+
+    document.getElementById('copyAppsScriptBtn').addEventListener('click', () => {
+      const code = `function doPost(e) {
+  var data = JSON.parse(e.postData.contents || '{}');
+  if (data.action !== 'saveTienDoCayThong') return ContentService.createTextOutput('OK');
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName('TienDoCayThong');
+  var rows = sh.getDataRange().getValues();
+  var rowVals = [data.tenDangNhap, data.hoTen, data.lop, data.khoi, data.tienDo, data.soCauDung, data.chiTiet, data.duLieuJson, new Date()];
+  for (var i = 1; i < rows.length; i++) {
+    if (String(rows[i][0]).trim() === String(data.tenDangNhap).trim() && Number(rows[i][3]) === Number(data.khoi)) {
+      sh.getRange(i + 1, 1, 1, 9).setValues([rowVals]);
+      return ContentService.createTextOutput(JSON.stringify({ status: 'updated' })).setMimeType(ContentService.MimeType.JSON);
+    }
+  }
+  sh.appendRow(rowVals);
+  return ContentService.createTextOutput(JSON.stringify({ status: 'inserted' })).setMimeType(ContentService.MimeType.JSON);
+}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(() => showToast('📋 Đã copy mã Apps Script (Code.gs)!'));
+      } else {
+        showToast('Trình duyệt không hỗ trợ copy tự động.', 'amber');
+      }
+    });
 
     window.addEventListener('DOMContentLoaded', () => {
       initThreeScene();
