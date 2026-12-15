@@ -182,6 +182,20 @@
                 🗑️ Xóa môn này
               </button>
             </div>
+
+            <div class="border-t border-slate-700/70 pt-2.5 mt-1 flex flex-col gap-2">
+              <div class="text-[11px] font-bold text-sky-300">🖼️ Gắn ảnh trực tiếp cho câu hỏi (chọn file hoặc bấm ô dưới rồi Ctrl+V)</div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="attachImgQNum" type="number" min="1" value="1" title="Số thứ tự câu hỏi"
+                  class="w-20 px-2.5 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white" placeholder="Câu #" />
+                <input id="attachImgFile" type="file" accept="image/*" class="hidden" />
+                <button id="pickImgFileBtn" type="button" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-200 cursor-pointer">
+                  📁 Chọn ảnh
+                </button>
+                <input id="pasteImgBox" type="text" readonly placeholder="Hoặc bấm vào đây & Ctrl+V dán ảnh..."
+                  class="flex-1 min-w-[160px] px-2.5 py-1.5 rounded-xl bg-slate-900/90 border border-dashed border-sky-400/50 text-[11px] text-slate-300 focus:outline-none focus:border-sky-300 cursor-pointer" />
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -446,6 +460,14 @@
     let isAdminPreview = false;
     let autoStackTimer = null;
     let viewMode = 'laptop';
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
 
     function cleanMathText(str) {
       if (!str) return '';
@@ -1280,7 +1302,7 @@
       const imgWrap = document.getElementById('quizImageWrap');
       const imgEl = document.getElementById('quizImageEl');
       if (imgWrap && imgEl) {
-        if (item.img && item.img.startsWith('http')) {
+        if (item.img && (item.img.startsWith('http') || item.img.startsWith('data:image/'))) {
           imgEl.src = item.img;
           imgEl.onerror = () => imgWrap.classList.add('hidden');
           imgWrap.classList.remove('hidden');
@@ -1308,7 +1330,7 @@
             <button type="button" data-opt="${idx}"
               class="quiz-opt-btn flex items-center gap-2 text-left px-3 py-2.5 rounded-xl border text-xs font-medium transition cursor-pointer ${cls}">
               <span class="w-6 h-6 rounded-lg bg-slate-950/70 flex items-center justify-center text-xs font-bold shrink-0">${labels[idx]}</span>
-              <span>${cleanMathText(opt)}</span>
+              <span>${escapeHtml(cleanMathText(opt))}</span>
             </button>
           `;
         }).join('');
@@ -1321,10 +1343,10 @@
           fb.classList.remove('hidden');
           if (selected === item.answer) {
             fb.className = 'p-2.5 rounded-xl text-xs bg-emerald-500/15 border border-emerald-400/30 text-emerald-200';
-            fb.innerHTML = `<b>✅ Đúng!</b> Đã xếp thêm đáp án <b>${cleanMathText(item.options[item.answer])}</b> lên cây thông 3D.`;
+            fb.innerHTML = `<b>✅ Đúng!</b> Đã xếp thêm đáp án <b>${escapeHtml(cleanMathText(item.options[item.answer]))}</b> lên cây thông 3D.`;
           } else {
             fb.className = 'p-2.5 rounded-xl text-xs bg-rose-500/15 border border-rose-400/30 text-rose-200';
-            fb.innerHTML = `<b>❌ Chưa đúng.</b> Đáp án đúng là <b>${labels[item.answer]}: ${cleanMathText(item.options[item.answer])}</b>.`;
+            fb.innerHTML = `<b>❌ Chưa đúng.</b> Đáp án đúng là <b>${labels[item.answer]}: ${escapeHtml(cleanMathText(item.options[item.answer]))}</b>.`;
           }
         } else {
           fb.classList.add('hidden');
@@ -1356,7 +1378,7 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 rounded-xl border text-xs ${rowCls}">
               <div class="flex items-start gap-2 flex-1 min-w-0">
                 <span class="w-5 h-5 rounded-md bg-slate-950/70 flex items-center justify-center font-bold text-amber-300 shrink-0">${subLabels[idx]}</span>
-                <span class="text-slate-100 leading-relaxed">${cleanMathText(stmt)}</span>
+                <span class="text-slate-100 leading-relaxed">${escapeHtml(cleanMathText(stmt))}</span>
               </div>
               <div class="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
                 <button type="button" data-tf-row="${idx}" data-tf-val="Đ" ${selected !== undefined ? 'disabled' : ''}
@@ -1446,7 +1468,7 @@
       const filtered = quizList
         .map((item, idx) => {
           const isUnlocked = isItemSolved(idx, item);
-          const displayAns = isUnlocked ? cleanMathText(getCorrectAnswerDisplay(item)) : '🔒 Trả lời đúng để mở khóa đáp án';
+          const displayAns = isUnlocked ? escapeHtml(cleanMathText(getCorrectAnswerDisplay(item))) : '🔒 Trả lời đúng để mở khóa đáp án';
           return { item, idx, isUnlocked, displayAns };
         })
         .filter(x => !query || x.item.code.toLowerCase().includes(query) || (x.isUnlocked && x.displayAns.toLowerCase().includes(query)));
@@ -2358,6 +2380,72 @@
       updateGradeButtonsCount();
       if (selectedSubject === subj && selectedGrade === grade) loadGrade(grade, false);
       showToast(`🗑️ Đã xóa đề cương Lớp ${grade} của môn đã chọn.`);
+    });
+
+    function attachImageFileToQuestion(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const subj = document.getElementById('importSubjectSelect').value;
+      const grade = document.getElementById('importGradeSelect').value;
+      const qNum = parseInt(document.getElementById('attachImgQNum').value, 10) || 1;
+      const bank = MULTI_BANK[subj];
+      if (!bank || !bank[grade] || !bank[grade][qNum - 1]) {
+        showToast(`Chưa có Câu ${qNum} trong môn/lớp đang chọn! Hãy nạp câu hỏi trước.`, 'rose');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 720;
+          const scale = img.width > maxW ? (maxW / img.width) : 1;
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          const ctx = c.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          const dataUrl = c.toDataURL('image/jpeg', 0.82);
+
+          bank[grade][qNum - 1].img = dataUrl;
+          try {
+            const toSave = {};
+            for (const k of Object.keys(MULTI_BANK)) {
+              if (k !== 'toan' || MULTI_BANK[k] !== EMBEDDED_BANK) toSave[k] = MULTI_BANK[k];
+            }
+            localStorage.setItem('xmas_3d_multi_bank', JSON.stringify(toSave));
+          } catch (e) {}
+          if (selectedSubject === subj && selectedGrade === grade) {
+            loadGrade(grade, false);
+            currentQIndex = qNum - 1;
+            renderQuiz();
+          }
+          const sm = getSubjectMeta(subj);
+          showToast(`🖼️ Đã gắn ảnh vào Câu ${qNum} (${sm.name} Lớp ${grade})!`);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    document.getElementById('pickImgFileBtn').addEventListener('click', () => {
+      document.getElementById('attachImgFile').click();
+    });
+    document.getElementById('attachImgFile').addEventListener('change', (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) attachImageFileToQuestion(f);
+      e.target.value = '';
+    });
+    document.getElementById('pasteImgBox').addEventListener('paste', (e) => {
+      const items = (e.clipboardData || window.clipboardData)?.items || [];
+      for (const it of items) {
+        if (it.type && it.type.startsWith('image/')) {
+          e.preventDefault();
+          attachImageFileToQuestion(it.getAsFile());
+          return;
+        }
+      }
+      showToast('Không thấy hình ảnh trong clipboard! Hãy chụp màn hình hoặc copy ảnh rồi Ctrl+V.', 'amber');
     });
 
     window.addEventListener('DOMContentLoaded', () => {
