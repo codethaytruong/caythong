@@ -1219,7 +1219,10 @@
       if (statusEl) statusEl.textContent = `Đang chọn: ${curMeta.icon} ${curMeta.name}`;
       bar.innerHTML = SUBJECT_META.map(s => {
         const b = MULTI_BANK[s.id] || {};
-        const totalCnt = (b['10']?.length || 0) + (b['11']?.length || 0) + (b['12']?.length || 0);
+        const lockedG = detectGradeFromClass(playerClass);
+        const totalCnt = lockedG
+          ? (b[lockedG]?.length || 0)
+          : ((b['10']?.length || 0) + (b['11']?.length || 0) + (b['12']?.length || 0));
         const active = s.id === selectedSubject;
         const cls = active
           ? 'bg-amber-400 text-slate-950 font-bold shadow'
@@ -1952,6 +1955,7 @@
       document.getElementById('loginModal').classList.add('hidden');
       if (!fromParentApp) saveRecentStudent(playerName, playerClass);
       applyGradeLockByClass();
+      renderSubjectBar();
       window.__lastRestoredCount = restoreSavedProgressForPlayer();
       refreshPlayerSnow();
       return true;
