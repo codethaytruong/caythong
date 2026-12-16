@@ -176,7 +176,7 @@
               class="w-full px-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"></textarea>
             <div class="flex flex-wrap gap-2">
               <button id="importOutlineBtn" type="button" class="flex-1 py-2 px-3 rounded-xl text-xs font-extrabold bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer transition">
-                ✅ Nạp đề cương vào môn đã chọn
+                ☁️ Nạp &amp; Lưu lên Sheet cho học sinh
               </button>
               <button id="clearSubjectBtn" type="button" class="py-2 px-3 rounded-xl text-xs font-bold bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/40 text-rose-200 cursor-pointer transition">
                 🗑️ Xóa môn này
@@ -2050,7 +2050,15 @@
     // ==========================================
     const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1GsMpl5YkmQ5NPisZdyzgKDMUK7hvNoT1va7D6EYnJkI/edit?usp=sharing';
     let SHEET_ID = (function() {
-      try { return localStorage.getItem('xmas_3d_sheet_id') || '1GsMpl5YkmQ5NPisZdyzgKDMUK7hvNoT1va7D6EYnJkI'; } catch (e) { return '1GsMpl5YkmQ5NPisZdyzgKDMUK7hvNoT1va7D6EYnJkI'; }
+      try {
+        const cached = localStorage.getItem('xmas_3d_sheet_id');
+        if (!cached || cached === '1VX-XqTnqbhjIbKnp4kV_O_X6YizyO7vMC9QiIg535S4') {
+          localStorage.setItem('xmas_3d_sheet_id', '1GsMpl5YkmQ5NPisZdyzgKDMUK7hvNoT1va7D6EYnJkI');
+          localStorage.setItem('xmas_3d_sheet_url', DEFAULT_SHEET_URL);
+          return '1GsMpl5YkmQ5NPisZdyzgKDMUK7hvNoT1va7D6EYnJkI';
+        }
+        return cached;
+      } catch (e) { return '1GsMpl5YkmQ5NPisZdyzgKDMUK7hvNoT1va7D6EYnJkI'; }
     })();
 
     function cleanSheetStr(s) {
@@ -2092,7 +2100,7 @@
         const c = r.c || [];
         const val = (idx) => (c[idx] && c[idx].v !== null && c[idx].v !== undefined) ? c[idx].v : '';
         const code = String(val(0)).trim();
-        if (!code.startsWith(prefix)) continue;
+        if (!code.toUpperCase().startsWith(prefix.toUpperCase())) continue;
         const tNum = parseInt(val(1), 10);
         if (tNum !== 1 && tNum !== 2) continue;
         const q = cleanSheetStr(val(2));
@@ -2136,7 +2144,7 @@
       { subj: 'tin',  tabPrefix: 'Tin',  codePrefix: 'TIN' }
     ];
 
-    async function syncQuestionsFromSheet() {
+    async function syncQuestionsFromSheet(silent = false) {
       const btn = document.getElementById('syncSheetBtn');
       const lbl = document.getElementById('syncSheetLabel');
       btn.disabled = true;
@@ -2160,14 +2168,18 @@
           for (const g of ['10', '11', '12']) {
             const tabName = `${spec.tabPrefix}_${g}`;
             const codePrefix = `${spec.codePrefix}${g}_`;
-            extraTasks.push(
+            extraTasks.push(() =>
               fetchSheetGvizJsonp(tabName)
                 .then(tbl => ({ spec, g, items: parseGvizTable(tbl, codePrefix, g) }))
                 .catch(() => ({ spec, g, items: [] }))
             );
           }
         }
-        const extraRes = await Promise.all(extraTasks);
+        const extraRes = [];
+        for (let bi = 0; bi < extraTasks.length; bi += 4) {
+          const chunk = await Promise.all(extraTasks.slice(bi, bi + 4).map(fn => fn()));
+          extraRes.push(...chunk);
+        }
         let extraTotal = 0;
         for (const r of extraRes) {
           if (r.items.length > 0) {
@@ -2190,16 +2202,16 @@
         updateGradeButtonsCount();
         loadGrade(selectedGrade, false);
         if (playerName) restoreSavedProgressForPlayer();
-        showToast(`✅ Đã đồng bộ Sheet: Toán (${p10.length + p11.length + p12.length})${extraTotal > 0 ? ` & các môn khác (${extraTotal} câu)` : ''}!`);
+        if (!silent || extraTotal > 0) showToast(`✅ Đã đồng bộ Sheet: Toán (${p10.length + p11.length + p12.length})${extraTotal > 0 ? ` & các môn khác (${extraTotal} câu)` : ''}!`);
       } catch (err) {
-        showToast('⚠️ Không tải được Sheet (kiểm tra mạng hoặc bật chia sẻ công khai của Sheet). Đang dùng bộ câu hỏi sẵn có.', 'amber');
+        if (!silent) showToast('⚠️ Không tải được Sheet (kiểm tra mạng hoặc bật chia sẻ công khai của Sheet). Đang dùng bộ câu hỏi sẵn có.', 'amber');
       } finally {
         btn.disabled = false;
         lbl.textContent = 'Cập nhật';
       }
     }
 
-    document.getElementById('syncSheetBtn').addEventListener('click', syncQuestionsFromSheet);
+    document.getElementById('syncSheetBtn').addEventListener('click', () => syncQuestionsFromSheet(false));
 
     // ==========================================
     // ADMIN MODE
@@ -2294,8 +2306,22 @@
     document.getElementById('copyAppsScriptBtn').addEventListener('click', () => {
       const code = `function doPost(e) {
   var data = JSON.parse(e.postData.contents || '{}');
-  if (data.action !== 'saveTienDoCayThong') return ContentService.createTextOutput('OK');
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (data.action === 'saveSubjectQuestions') {
+    var tab = data.tabName || 'Dia_12';
+    var shQ = ss.getSheetByName(tab) || ss.insertSheet(tab);
+    shQ.clearContents();
+    var headers = ['MÃ ĐỀ','LOẠI CÂU','CÂU HỎI','LỰA CHỌN A','LỰA CHỌN B','LỰA CHỌN C','LỰA CHỌN D','ĐÁP ÁN ĐÚNG','HƯỚNG DẪN GIẢI','HÌNH ẢNH'];
+    var out = [headers];
+    var letters = ['A','B','C','D'];
+    (data.items || []).forEach(function(it, idx) {
+      var ans = it.type === 2 ? String(it.answer || '') : (letters[Number(it.answer)] || 'A');
+      out.push([it.code || (data.codePrefix + (idx+1)), it.type || 1, it.q, (it.options||[])[0]||'', (it.options||[])[1]||'', (it.options||[])[2]||'', (it.options||[])[3]||'', ans, it.explain||'', it.img||'']);
+    });
+    shQ.getRange(1, 1, out.length, 10).setValues(out);
+    return ContentService.createTextOutput(JSON.stringify({ status: 'saved_subject', count: out.length - 1 })).setMimeType(ContentService.MimeType.JSON);
+  }
+  if (data.action !== 'saveTienDoCayThong') return ContentService.createTextOutput('OK');
   var sh = ss.getSheetByName('TienDoCayThong');
   var rows = sh.getDataRange().getValues();
   var rowVals = [data.tenDangNhap, data.hoTen, data.lop, data.khoi, data.tienDo, data.soCauDung, data.chiTiet, data.duLieuJson, new Date()];
@@ -2402,7 +2428,28 @@
       loadGrade(grade, false);
       document.getElementById('adminModal').style.display = 'none';
       const sm = getSubjectMeta(subj);
-      showToast(`✅ Đã nạp ${parsed.length} câu môn ${sm.name} Lớp ${grade}!`);
+
+      const spec = SHEET_SUBJECT_TABS.find(s => s.subj === subj);
+      const tabName = spec ? `${spec.tabPrefix}_${grade}` : `Lop${grade}`;
+      const codePrefix = spec ? `${spec.codePrefix}${grade}_` : `${grade}CK1_`;
+      const apiUrl = getTienDoApiUrl();
+      if (apiUrl) {
+        fetch(apiUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'saveSubjectQuestions',
+            tabName,
+            codePrefix,
+            grade,
+            items: parsed
+          })
+        }).catch(() => {});
+        showToast(`☁️ Đã lưu ${parsed.length} câu môn ${sm.name} Lớp ${grade} lên Google Sheet!`);
+      } else {
+        showToast(`✅ Đã nạp ${parsed.length} câu môn ${sm.name} Lớp ${grade}!`);
+      }
     });
 
     document.getElementById('clearSubjectBtn').addEventListener('click', () => {
@@ -2501,6 +2548,7 @@
       renderHonorRoll();
       loadGrade('10', false);
       loadCloudTienDoCache();
+      syncQuestionsFromSheet(true);
       if (!autoDetectAccount()) {
         openLoginModal();
       }
