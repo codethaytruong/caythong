@@ -542,7 +542,7 @@
     let playerClass = "";
     let playerUsername = "";
     // Dán URL Web App Google Apps Script (/exec) của sheet TienDoCayThong vào đây nếu chạy độc lập:
-    const TIENDO_API_URL = "";
+    const TIENDO_API_URL = "https://script.google.com/macros/s/AKfycbyOOc7t3osr-4gfsmmiZ_Muo5AD-VDXhXByzlichU2rEc5VZlj6dSrXFu5NP6NaiJto5A/exec";
     let autoRotate = true;
     let isDragging = false, prevX = 0, prevY = 0;
     let rotY = 0.3, rotX = 0.12, camDist = 8.4;
@@ -2048,9 +2048,9 @@
     // ==========================================
     // LIVE SYNC FROM GOOGLE SHEET (Lop10, Lop11, Lop12)
     // ==========================================
-    const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1VX-XqTnqbhjIbKnp4kV_O_X6YizyO7vMC9QiIg535S4/edit?gid=361793536#gid=361793536';
+    const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1GsMpl5YkmQ5NPisZdyzgKDMUK7hvNoT1va7D6EYnJkI/edit?usp=sharing';
     let SHEET_ID = (function() {
-      try { return localStorage.getItem('xmas_3d_sheet_id') || '1VX-XqTnqbhjIbKnp4kV_O_X6YizyO7vMC9QiIg535S4'; } catch (e) { return '1VX-XqTnqbhjIbKnp4kV_O_X6YizyO7vMC9QiIg535S4'; }
+      try { return localStorage.getItem('xmas_3d_sheet_id') || '1GsMpl5YkmQ5NPisZdyzgKDMUK7hvNoT1va7D6EYnJkI'; } catch (e) { return '1GsMpl5YkmQ5NPisZdyzgKDMUK7hvNoT1va7D6EYnJkI'; }
     })();
 
     function cleanSheetStr(s) {
@@ -2125,6 +2125,17 @@
       });
     }
 
+    const SHEET_SUBJECT_TABS = [
+      { subj: 'ly',   tabPrefix: 'Ly',   codePrefix: 'LY' },
+      { subj: 'hoa',  tabPrefix: 'Hoa',  codePrefix: 'HOA' },
+      { subj: 'sinh', tabPrefix: 'Sinh', codePrefix: 'SINH' },
+      { subj: 'van',  tabPrefix: 'Van',  codePrefix: 'VAN' },
+      { subj: 'anh',  tabPrefix: 'Anh',  codePrefix: 'ANH' },
+      { subj: 'su',   tabPrefix: 'Su',   codePrefix: 'SU' },
+      { subj: 'dia',  tabPrefix: 'Dia',  codePrefix: 'DIA' },
+      { subj: 'tin',  tabPrefix: 'Tin',  codePrefix: 'TIN' }
+    ];
+
     async function syncQuestionsFromSheet() {
       const btn = document.getElementById('syncSheetBtn');
       const lbl = document.getElementById('syncSheetLabel');
@@ -2142,9 +2153,44 @@
         if (p10.length) EMBEDDED_BANK['10'] = p10;
         if (p11.length) EMBEDDED_BANK['11'] = p11;
         if (p12.length) EMBEDDED_BANK['12'] = p12;
+
+        // Tải thêm các tab môn học khác (<MãMôn>_<Khối>, lọc theo tiền tố mã đề như TIN12_, LY10_...)
+        const extraTasks = [];
+        for (const spec of SHEET_SUBJECT_TABS) {
+          for (const g of ['10', '11', '12']) {
+            const tabName = `${spec.tabPrefix}_${g}`;
+            const codePrefix = `${spec.codePrefix}${g}_`;
+            extraTasks.push(
+              fetchSheetGvizJsonp(tabName)
+                .then(tbl => ({ spec, g, items: parseGvizTable(tbl, codePrefix, g) }))
+                .catch(() => ({ spec, g, items: [] }))
+            );
+          }
+        }
+        const extraRes = await Promise.all(extraTasks);
+        let extraTotal = 0;
+        for (const r of extraRes) {
+          if (r.items.length > 0) {
+            if (!MULTI_BANK[r.spec.subj]) MULTI_BANK[r.spec.subj] = { '10': [], '11': [], '12': [] };
+            MULTI_BANK[r.spec.subj][r.g] = r.items;
+            extraTotal += r.items.length;
+          }
+        }
+        if (extraTotal > 0) {
+          try {
+            const toSave = {};
+            for (const k of Object.keys(MULTI_BANK)) {
+              if (k !== 'toan') toSave[k] = MULTI_BANK[k];
+            }
+            localStorage.setItem('xmas_3d_multi_bank', JSON.stringify(toSave));
+          } catch (e) {}
+        }
+
+        renderSubjectBar();
         updateGradeButtonsCount();
         loadGrade(selectedGrade, false);
-        showToast(`✅ Đã cập nhật từ Sheet: Lớp 10 (${p10.length}), Lớp 11 (${p11.length}), Lớp 12 (${p12.length})!`);
+        if (playerName) restoreSavedProgressForPlayer();
+        showToast(`✅ Đã đồng bộ Sheet: Toán (${p10.length + p11.length + p12.length})${extraTotal > 0 ? ` & các môn khác (${extraTotal} câu)` : ''}!`);
       } catch (err) {
         showToast('⚠️ Không tải được Sheet (kiểm tra mạng hoặc bật chia sẻ công khai của Sheet). Đang dùng bộ câu hỏi sẵn có.', 'amber');
       } finally {
@@ -2179,7 +2225,7 @@
         let savedApi = '';
         try {
           savedUrl = localStorage.getItem('xmas_3d_sheet_url') || DEFAULT_SHEET_URL;
-          savedApi = localStorage.getItem('vlt_tiendo_api_url') || '';
+          savedApi = localStorage.getItem('vlt_tiendo_api_url') || TIENDO_API_URL;
         } catch (e) {}
         document.getElementById('adminSheetInput').value = savedUrl;
         document.getElementById('adminApiInput').value = savedApi;
