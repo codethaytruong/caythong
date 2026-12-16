@@ -165,6 +165,7 @@
                 <option value="su">🏛️ Lịch sử</option>
                 <option value="dia">🌍 Địa lí</option>
                 <option value="tin">💻 Tin học</option>
+                <option value="ktpl">⚖️ Kinh tế &amp; Pháp luật</option>
               </select>
               <select id="importGradeSelect" class="px-2.5 py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs text-white">
                 <option value="10">Lớp 10</option>
@@ -430,7 +431,8 @@
       { id: 'anh', name: 'Tiếng Anh', icon: '🇬🇧' },
       { id: 'su', name: 'Lịch sử', icon: '🏛️' },
       { id: 'dia', name: 'Địa lí', icon: '🌍' },
-      { id: 'tin', name: 'Tin học', icon: '💻' }
+      { id: 'tin', name: 'Tin học', icon: '💻' },
+      { id: 'ktpl', name: 'KTPL', icon: '⚖️' }
     ];
     let selectedSubject = 'toan';
     const MULTI_BANK = (function() {
@@ -2141,7 +2143,8 @@
       { subj: 'anh',  tabPrefix: 'Anh',  codePrefix: 'ANH' },
       { subj: 'su',   tabPrefix: 'Su',   codePrefix: 'SU' },
       { subj: 'dia',  tabPrefix: 'Dia',  codePrefix: 'DIA' },
-      { subj: 'tin',  tabPrefix: 'Tin',  codePrefix: 'TIN' }
+      { subj: 'tin',  tabPrefix: 'Tin',  codePrefix: 'TIN' },
+      { subj: 'ktpl', tabPrefix: 'Ktpl', codePrefix: 'KTPL' }
     ];
 
     async function syncQuestionsFromSheet(silent = false) {
